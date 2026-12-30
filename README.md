@@ -19,7 +19,7 @@ Download the file for your system from the [latest release](https://github.com/j
 | Arch, CachyOS, Manjaro | `.pkg.tar.zst` | `sudo pacman -U padcuts-*.pkg.tar.zst` |
 | Other Linux | `.tar.gz` | Unpack it and run `./install.sh` in its folder |
 
-Windows may say "Windows protected your PC", because the program is not signed. Click **More info** and then **Run anyway**.
+Windows may say "Windows protected your PC", because the program is not signed. Click **More info** and then **Run anyway**. If **Smart App Control** is turned on in Windows 11, it may block the program without such a button. It [makes no exceptions for single apps](https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003).
 
 It is for PCs with a 64-bit processor from Intel or AMD. Alpine Linux and NixOS are not supported.
 

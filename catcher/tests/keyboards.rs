@@ -307,6 +307,7 @@ fn numlock_stays_as_it_was() {
             assert_eq!(board.lamp(), before, "and after it ends");
         }
         // If the lamps say different things, the desktop is right.
+        let _other = Board::new("Test keyboard without numpad", false, true);
         numlock_everywhere(false);
         set(&board.direct().0, true);
         let catcher = Catcher::start("7");
