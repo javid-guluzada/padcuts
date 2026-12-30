@@ -46,14 +46,14 @@ jobs:
           python packaging\licenses.py x86_64-pc-windows-msvc target\LIBRARIES.txt
           $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.Where({ $_.name -eq "padcuts" }).version
           iscc /Qp "/DVersion=$version" packaging\windows\installer.iss
-      - name: Install it, take a picture of the window, and remove it
+      - name: Install it, open apps with it, and remove it
         shell: pwsh
         run: packaging\windows\test.ps1
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/*, if-no-files-found: error }
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: windows-picture, path: target/picture.png }
+        with: { name: windows-pictures, path: target/*.png }
 
   packages:
     needs: linux
