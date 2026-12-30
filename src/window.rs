@@ -407,8 +407,12 @@ struct Shared<T>(T);
 unsafe impl<T> Send for Shared<T> {}
 
 pub fn open() -> Result<(), slint::PlatformError> {
-    let dark = |window: winit::window::WindowAttributes| window.with_theme(Some(winit::window::Theme::Dark)); // its title bar
-    slint::BackendSelector::new().backend_name("winit".into()).with_winit_window_attributes_hook(dark).select()?;
+    let prepare = |window: winit::window::WindowAttributes| {
+        let window = window.with_theme(Some(winit::window::Theme::Dark)); // its title bar
+        let Some((x, y)) = system::middle(916, 607) else { return window }; // 900 x 568 and the frame around it
+        window.with_position(winit::dpi::PhysicalPosition::new(x, y))
+    };
+    slint::BackendSelector::new().backend_name("winit".into()).with_winit_window_attributes_hook(prepare).select()?;
     #[cfg(target_os = "linux")]
     slint::set_xdg_app_id("padcuts")?;
     let page = Rc::new(Page {

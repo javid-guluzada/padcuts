@@ -21,6 +21,9 @@ pub const EXAMPLE: &str = "~/scripts/backup.sh";
 pub fn settings_folder() -> PathBuf { from_env("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")) }
 pub fn state_folder() -> PathBuf { from_env("XDG_RUNTIME_DIR").or_else(|| from_env("XDG_CACHE_HOME")).unwrap_or_else(|| home().join(".cache")) }
 
+/// Where to put the window. The desktops here choose that well by themselves.
+pub fn middle(_width: i32, _height: i32) -> Option<(i32, i32)> { None }
+
 /// Finds a program the way a terminal does, also in ~/.local/bin.
 fn program(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
