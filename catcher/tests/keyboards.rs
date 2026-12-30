@@ -18,7 +18,7 @@ use std::{
     os::fd::AsRawFd,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
-    sync::{Mutex, mpsc::{self, Receiver}},
+    sync::{Mutex, mpsc::{self, Receiver, TryRecvError}},
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -139,9 +139,12 @@ fn hyprland_on_copies(new: bool, before: bool, typing: bool, count: usize) {
         for (time, on) in [(10, false), (15, new)] { sleep(ms(time)); set(copy, on); }
         if typing { set(copy, before); }
         if new == before { return; }
-        until("NumLock to be pressed", || devices::read(copy).unwrap().iter().any(|e| (e.code, e.value) == (NUMLOCK, 0)).then_some(()));
+        numlock_is_pressed(copy);
         for on in [new, before] { set(copy, on); } // after a key, it shows what was before it first
     });
+}
+fn numlock_is_pressed(copy: &File) {
+    until("NumLock to be pressed", || devices::read(copy).unwrap().iter().any(|e| (e.code, e.value) == (NUMLOCK, 0)).then_some(()));
 }
 fn on_copies(mut count: usize, answer: impl Fn(&File)) {
     let mut seen = BTreeSet::new();
@@ -267,7 +270,7 @@ fn plugging_in_does_not_change_numlock() {
         for numlock in [true, false] {
             desktop.numlock(numlock);
             let other = Board::new("Test keyboard without numpad", false, true);
-            sleep(ms(100));
+            sleep(ms(200));
             assert_eq!(board.lamp(), numlock, "the lamp is as before");
             board.tap(SEVEN);
             if numlock { assert_eq!(desktop.keys(), TAP_7); } else { catcher.expect("key 7"); }
@@ -368,12 +371,13 @@ fn typing_while_it_starts_in_hyprland() {
             for typing in [false, true] {
                 let what = format!("was {before}, starts as {new}, typing {typing}");
                 numlock_everywhere(before);
-                let (direct, all, start) = (board.direct(), count(1), Instant::now());
+                let (direct, all, (done, wait)) = (board.direct(), count(1), mpsc::channel::<()>());
                 let hyprland = std::thread::spawn(move || hyprland_on_copies(new, before, typing, all));
-                let typist = std::thread::spawn(move || while typing && start.elapsed() < ms(1000) { set(&direct.0, before); });
+                let typist = std::thread::spawn(move || while typing && wait.try_recv() == Err(TryRecvError::Empty) { set(&direct.0, before); });
                 let catcher = Catcher::start("own-numlock 7");
                 let desktop = board.copy();
                 catcher.expect(&keyboards(1));
+                drop(done);
                 for thread in [hyprland, typist] { thread.join().unwrap(); }
                 assert_eq!(desktop.keys(), if before == new { vec![] } else { TAP_NUMLOCK.to_vec() }, "{what}");
                 assert_eq!(board.lamp(), before, "{what}");
@@ -382,6 +386,35 @@ fn typing_while_it_starts_in_hyprland() {
                 catcher.end();
             }
             if (before, new) == (false, false) { kernel(0x44); } // the last round is with CapsLock on in the kernel
+        }
+    });
+}
+
+/// The desktop shows a moment later that NumLock was pressed. If the next copy is made just then, that gets lost.
+#[test]
+fn a_desktop_that_answers_late() {
+    with_devices(|| {
+        let boards = ["Test one", "Test two"].map(|name| Board::new(name, true, true));
+        for (before, new) in [(false, true), (true, false)] {
+            numlock_everywhere(before);
+            let catcher = Catcher::start("7");
+            on_copies(count(2), |copy| {
+                set(copy, new);
+                numlock_is_pressed(copy);
+                let devices = || fs::read_dir("/sys/class/input").unwrap().count();
+                let (here, start) = (devices(), Instant::now());
+                while devices() == here && start.elapsed() < ms(200) { sleep(ms(1)); }
+                set(copy, before);
+            });
+            catcher.expect(&keyboards(2));
+            for board in &boards {
+                assert_eq!(board.lamp(), before);
+                let desktop = Desktop::open(board.find(true).unwrap());
+                board.tap(SEVEN);
+                if before { assert_eq!(desktop.keys(), TAP_7); } else { catcher.expect("key 7"); }
+            }
+            catcher.silent();
+            catcher.end();
         }
     });
 }

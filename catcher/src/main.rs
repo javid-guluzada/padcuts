@@ -184,8 +184,9 @@ struct Devices {
 }
 
 impl Devices {
-    /// Looks for new keyboards and makes a copy of one. The others have to wait, because the kernel changes the lamps of all
-    /// keyboards then. If the desktop answers for one of them at that moment, that is lost.
+    /// Looks for new keyboards and makes a copy of one. The kernel changes the lamps of all keyboards then, and if the desktop
+    /// answers for one of them at that moment, that is lost. So the others wait until it has noticed the one before, and has
+    /// shown that NumLock was pressed.
     fn look(&mut self) -> io::Result<Left> {
         let mut problem = None;
         for entry in fs::read_dir(INPUT).into_iter().flatten().flatten() { // the folder is not there while nothing is plugged in
@@ -202,7 +203,7 @@ impl Devices {
         }
         if let Some(error) = problem && self.known.is_empty() { return Err(error); }
         if self.waiting.is_empty() { return Ok(Left::Nothing); }
-        if self.numpads.iter().any(|k| !k.noticed && k.made.elapsed() < NEXT) { return Ok(Left::More); }
+        if self.numpads.iter().any(|k| !k.noticed && k.made.elapsed() < NEXT || Instant::now() < k.answer_until) { return Ok(Left::More); }
         let mut busy = false;
         let new = self.keep_lamps(|all| {
             while let Some((name, real)) = all.waiting.pop() {
@@ -352,7 +353,7 @@ fn run() -> io::Result<()> {
         }
         let lamps = ready[2..].iter().skip(1).step_by(2).any(|r| *r);
         if (lamps || ready[1]) && !devices.numpads.is_empty() && newest() > devices.newest {
-            sleep(Duration::from_millis(30)); // the kernel is still busy with it: its lamps take up to 25 ms
+            sleep(Duration::from_millis(60)); // the kernel is still busy with it: on a slow PC, its lamps take 40 ms
             devices.keep_lamps(|_| {});
         }
 
