@@ -62,6 +62,7 @@ Picture "window"
 Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
 Wait "an app is chosen for 4" { (Get-Content $keys) -match "^4\tapp\t.*notepad" }
+Start-Sleep 1 # the program reads the new choice about 40 ms after it was saved
 if ([Console]::NumberLock) { [User]::Press(0x90, 0x45) }
 Check "NumLock is off" (![Console]::NumberLock)
 [User]::Press(0x25, 0x4B) # 4 on the numpad, which is the left arrow now
