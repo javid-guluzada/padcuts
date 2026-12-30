@@ -1,2 +1,4 @@
 # Lets the group that may read keyboards also make one. padcuts-keys passes on the other keys through it.
 KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
+# Desktops hear about that keyboard a moment later. By then its lamps are ready, and no answer gets lost.
+ACTION=="add", KERNEL=="event*", ATTRS{phys}=="padcuts", PROGRAM="/bin/sleep 0.2"

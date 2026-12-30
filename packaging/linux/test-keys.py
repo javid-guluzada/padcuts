@@ -1,6 +1,6 @@
 """Presses keys on a pretend keyboard and looks at what the installed program does with them: test-keys.py USER, as root.
 It is for GitHub's machines. On your own PC it would take your keyboards and your screen, and replace your shortcuts."""
-import pathlib, subprocess, sys, time
+import os, pathlib, re, subprocess, sys, time
 from evdev import InputDevice, UInput, ecodes as e, list_devices
 
 user = sys.argv[1]
@@ -29,6 +29,22 @@ def copy():
     """The keyboard that the desktop gets in place of the real one."""
     return next((d for d in map(InputDevice, list_devices()) if (d.name, d.phys) == (board.name, "padcuts")), None)
 
+def moments():
+    """When that keyboard appears and when its lamps are ready: from then on, padcuts-keys sees what a desktop answers."""
+    end, made = time.time() + 15, None
+    while time.time() < end:
+        for name in set(os.listdir("/dev/input")) - known:
+            if name.startswith("event") and pathlib.Path(f"/sys/class/input/{name}/device/phys").read_text().strip() == "padcuts":
+                made = made or time.monotonic()
+                if e.LED_SCROLLL in InputDevice(f"/dev/input/{name}").leds(): return name, made, time.monotonic()
+        time.sleep(.001)
+    return None, 0, 0
+
+def heard(name):
+    """When desktops hear about it. They are told by udev."""
+    for line in udev.stdout:
+        if found := re.match(rf"UDEV +\[([\d.]+)\] add .*/{name} ", line): return float(found[1])
+
 def typed():
     """What the desktop got since the last time."""
     try: return [e.KEY[key.code] for key in desktop.read() if key.type == e.EV_KEY and key.value == 1]
@@ -42,13 +58,21 @@ settings.mkdir(parents=True, exist_ok=True)
 subprocess.run(["chown", "-R", user, home / ".config"], check=True)
 board = UInput({e.EV_KEY: range(1, 112), e.EV_LED: [e.LED_NUML, e.LED_CAPSL, e.LED_SCROLLL]}, name="Test keyboard")
 
+udev = subprocess.Popen(["timeout", "60", "stdbuf", "-oL", "udevadm", "monitor", "--udev", "--subsystem-match=input"], stdout=subprocess.PIPE, text=True)
+while udev.stdout.readline().strip(): pass # it listens from the first empty line on
+known = set(os.listdir("/dev/input"))
+
 # As a normal user who sits at the PC: only that one may use the keyboards.
 login = ["PAMName=login", "TTYPath=/dev/tty1", "StandardInput=tty-force", "Conflicts=getty@tty1.service", "After=getty@tty1.service"]
 subprocess.run(["chvt", "1"], check=True)
 subprocess.run(["systemd-run", "--quiet", "--unit=padcuts-test", f"--uid={user}", *(f"--property={line}" for line in login), "padcuts", "background"], check=True)
 
-desktop = wait(copy)
+name, made, ready = moments()
+desktop = name and wait(copy)
 check("it finds the keyboard", desktop)
+told = heard(name) or 0
+udev.terminate()
+check(f"desktops hear about it after {(told - made) * 1000:.0f} ms, when its lamps are ready ({(ready - made) * 1000:.0f} ms)", ready < told)
 check("7 runs its command", wait(lambda: tap("KP7") or runs()))
 time.sleep(1)
 before, _ = runs(), typed()

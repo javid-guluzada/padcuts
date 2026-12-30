@@ -36,8 +36,8 @@ const PATIENCE: Duration = Duration::from_millis(10_000);
 const PLUGGED_IN: Duration = Duration::from_millis(300);
 /// How long the desktop may take to turn the lamp on after NumLock was pressed.
 const ANSWER: Duration = Duration::from_millis(300);
-/// How long the next new keyboard waits for the desktop to notice the one before.
-const NEXT: Duration = Duration::from_millis(500);
+/// How long the next new keyboard waits for the desktop to notice the one before, which it hears about after 200 ms.
+const NEXT: Duration = Duration::from_millis(700);
 
 /// How many NumLocks the desktop has.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -78,8 +78,8 @@ impl Keyboard {
     fn new(real: Real, numlocks: Numlocks) -> io::Result<Self> {
         let (copy, now) = (devices::copy(&real.file)?, Instant::now());
         let mut new = Self { real, copy, filter: Filter::default(), lamps: BTreeSet::new(), numlock: false, answer_until: now, take_at: Some(now + HANDOVER), made: now, noticed: false, cleared: false, before: None, numlocks };
-        // Right now, the kernel shows the same on all keyboards. If the copy does not, the desktop was very quick. Hyprland is
-        // not, but there, typing on the real keyboard changes its lamps.
+        // Right now, the kernel shows the same on all keyboards. If the copy does not, the desktop was quicker than us, which
+        // 70-padcuts.rules makes rare. In Hyprland this says nothing: typing on the real keyboard changes its lamps there.
         new.lamps()?;
         new.noticed = numlocks != Numlocks::Own && devices::numlock_lamp(&new.real.file).is_some_and(|kernel| kernel != new.numlock);
         new.cleared = false; // that was the kernel
@@ -352,7 +352,7 @@ fn run() -> io::Result<()> {
         }
         let lamps = ready[2..].iter().skip(1).step_by(2).any(|r| *r);
         if (lamps || ready[1]) && !devices.numpads.is_empty() && newest() > devices.newest {
-            sleep(Duration::from_millis(20)); // the kernel is still busy with it
+            sleep(Duration::from_millis(30)); // the kernel is still busy with it: its lamps take up to 25 ms
             devices.keep_lamps(|_| {});
         }
 

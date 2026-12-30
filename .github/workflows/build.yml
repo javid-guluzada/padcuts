@@ -79,6 +79,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { name: linux, path: dist }
+      - name: Show what this machine has, because only some of GitHub's have a keyboard
+        run: uname -r; cat /proc/bus/input/devices
       - name: Install the package and press keys
         run: |
           sudo apt-get update

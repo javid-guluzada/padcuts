@@ -108,7 +108,7 @@ impl Board {
     fn direct(&self) -> Desktop { Desktop::open(self.find(false).unwrap()) }
     fn copy(&self) -> Desktop {
         let file = until("the copy of the keyboard", || self.find(true));
-        sleep(ms(30)); // a desktop hears about it from udev, which needs a moment
+        hear_about(&file);
         Desktop::open(file)
     }
 }
@@ -122,6 +122,11 @@ impl Desktop {
         devices::read(&self.0).unwrap().into_iter().filter(|e| e.kind == EV_KEY).map(|e| (e.code, e.value)).collect()
     }
     fn numlock(&self, on: bool) { set(&self.0, on); sleep(ms(40)); }
+}
+/// A desktop hears about a copy from udev, which waits until its lamps are ready: see 70-padcuts.rules.
+fn hear_about(path: &Path) {
+    let age = fs::metadata(path).and_then(|m| m.created()).ok().and_then(|made| made.elapsed().ok()).unwrap_or_default();
+    sleep(ms(200).saturating_sub(age));
 }
 fn set(file: &File, numlock: bool) { devices::set_lamps(file, &if numlock { BTreeSet::from([0]) } else { BTreeSet::new() }); }
 /// A desktop with one NumLock for all keyboards shows it on all of them.
@@ -145,7 +150,7 @@ fn on_copies(mut count: usize, answer: impl Fn(&File)) {
             let Some(file) = Some(&path).filter(|p| !seen.contains(*p)).and_then(|p| devices::open(p).ok()) else { continue };
             let mut place = [0u8; 16];
             unsafe { libc::ioctl(file.as_raw_fd(), 0x8010_4507, place.as_mut_ptr()) };
-            if place.starts_with(b"padcuts") { answer(&file); count -= 1; }
+            if place.starts_with(b"padcuts") { hear_about(&path); answer(&file); count -= 1; }
             seen.insert(path);
         }
         (count == 0).then_some(())
@@ -169,7 +174,7 @@ impl Catcher {
         catcher
     }
     fn want(&mut self, keys: &str) { writeln!(self.to.as_mut().unwrap(), "{keys}").unwrap(); }
-    fn expect(&self, line: &str) { assert_eq!(self.from.recv_timeout(ms(3500)).as_deref(), Ok(line)); }
+    fn expect(&self, line: &str) { assert_eq!(self.from.recv_timeout(ms(5000)).as_deref(), Ok(line)); }
     fn silent(&self) { assert_eq!(self.from.recv_timeout(ms(60)).ok(), None); }
     fn end(mut self) { drop(self.to.take()); assert!(self.child.wait().unwrap().success()); }
 }
@@ -365,7 +370,7 @@ fn typing_while_it_starts_in_hyprland() {
                 numlock_everywhere(before);
                 let (direct, all, start) = (board.direct(), count(1), Instant::now());
                 let hyprland = std::thread::spawn(move || hyprland_on_copies(new, before, typing, all));
-                let typist = std::thread::spawn(move || while typing && start.elapsed() < ms(600) { set(&direct.0, before); });
+                let typist = std::thread::spawn(move || while typing && start.elapsed() < ms(1000) { set(&direct.0, before); });
                 let catcher = Catcher::start("own-numlock 7");
                 let desktop = board.copy();
                 catcher.expect(&keyboards(1));
@@ -497,7 +502,7 @@ fn a_keyboard_that_is_free_later() {
         drop(other);
         let desktop = board.copy();
         numlock_everywhere(false);
-        while catcher.from.recv_timeout(ms(3500)).unwrap() != keyboards(1) {}
+        while catcher.from.recv_timeout(ms(5000)).unwrap() != keyboards(1) {}
         board.tap(SEVEN);
         catcher.expect("key 7");
         assert_eq!(desktop.keys(), []);
