@@ -55,9 +55,53 @@ jobs:
         if: always()
         with: { name: windows-picture, path: target/picture.png }
 
+  packages:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { system: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:26.04", "fedora:latest", "opensuse/leap:16.1", "opensuse/tumbleweed", "archlinux:latest"] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: linux, path: dist }
+      - name: Install it, open the window, and remove it
+        run: |
+          Xvfb :9 -ac -screen 0 1280x720x24 &
+          docker run --rm -v "$PWD:/padcuts:ro" -v /tmp/.X11-unix:/tmp/.X11-unix -e DISPLAY=:9 ${{ matrix.system }} sh /padcuts/packaging/linux/test-package.sh
+
+  keyboards:
+    needs: linux
+    runs-on: ubuntu-latest # not in a container, which has no keyboards
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: linux, path: dist }
+      - name: Install the package and press keys
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./dist/padcuts_*.deb python3-evdev
+          sudo /usr/bin/python3 packaging/linux/test-keys.py "$USER"
+          sudo apt-get remove -y padcuts
+      - name: The same with the files for other systems
+        run: |
+          tar -xzf dist/padcuts-*.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP"/padcuts-*/install.sh
+          sudo /usr/bin/python3 packaging/linux/test-keys.py "$USER"
+          "$RUNNER_TEMP"/padcuts-*/install.sh remove
+          test -z "$(sudo find /etc /usr -name '*padcuts*')"
+      - run: rustup update stable --no-self-update
+      - name: Test the part that reads the keyboard with many keyboards and desktops
+        run: |
+          test=$(cargo test --locked -p padcuts-keys --test keyboards --no-run 2>&1 | tee /dev/stderr | sed -n 's/.*tests\/keyboards.rs (\(.*\))/\1/p')
+          # Without /run/systemd it does not matter that nobody sits at this PC.
+          sudo unshare --mount sh -c "mount -t tmpfs none /run/systemd && NUMPAD_TEST_DEVICES=1 './$test'"
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows]
+    needs: [linux, windows, packages, keyboards]
     runs-on: ubuntu-latest
     permissions:
       contents: write

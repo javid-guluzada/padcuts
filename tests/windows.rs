@@ -1,5 +1,5 @@
 //! Presses numpad keys as a keyboard would, and looks at what the program does. Only on Windows, because on Linux this
-//! needs other rights: see catcher/tests.
+//! needs other rights: see catcher/tests and packaging/linux/test-keys.py.
 #![cfg(windows)]
 
 use std::{fs, path::Path, process::{Child, Command}, thread::sleep, time::{Duration, Instant}};

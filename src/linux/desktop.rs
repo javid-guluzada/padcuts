@@ -107,7 +107,7 @@ pub fn login_line() -> Option<(&'static str, String)> {
 /// Moves this process and what it starts out of the group of the program that started it, as desktops do with each app.
 /// Otherwise systemd ends all apps when the shortcuts are turned off.
 pub fn own_group() {
-    let (id, name) = (std::process::id(), format!("app-numpad\\x2dshortcuts-{}.scope", std::process::id()));
+    let (id, name) = (std::process::id(), format!("app-padcuts-{}.scope", std::process::id()));
     let settings = vec![("PIDs", Value::from(vec![id])), ("Slice", Value::from("app.slice")), ("CollectMode", Value::from("inactive-or-failed"))];
     let more = Vec::<(&str, Vec<(&str, Value)>)>::new();
     if !Path::new("/run/systemd/system").exists() || call(false, "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", &(&name, "fail", settings, more)).is_none() { return; }

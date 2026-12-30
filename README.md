@@ -71,7 +71,7 @@ packaging/linux/build.sh                                      # makes the packag
 cargo test && cargo build --release                           # Windows
 ```
 
-GitHub does the same for each release, see [build.yml](.github/workflows/build.yml).
+GitHub does the same for each release. It also installs the program on Windows, Debian, Ubuntu, Fedora, openSUSE and Arch and tries it out, see [build.yml](.github/workflows/build.yml).
 
 | Folder | What is in it |
 | --- | --- |
