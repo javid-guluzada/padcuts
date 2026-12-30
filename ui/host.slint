@@ -1,0 +1,53 @@
+// What the window shows and what it asks for. src/window.rs is the other side.
+
+// One key of the drawn numpad. "symbol" is for keys that do not open an installed app.
+export enum Symbol { none, terminal, help }
+export struct PadKey {
+    legend: string, usual: string, // what is printed on it, and its other job with NumLock off
+    column: int, row: int, columns: int, rows: int,
+    taken: bool, label: string, icon: image, symbol: Symbol,
+}
+export struct AppRow { name: string, about: string, icon: image, chosen: bool }
+
+export global Host {
+    in property <[PadKey]> pad;
+    in property <int> current: -1; // the key that is being set
+    in property <bool> numlock-on;
+
+    // The line at the top, and what can be done about it
+    in property <string> status;
+    in property <bool> status-is-bad;
+    in property <string> remedy;
+    in property <bool> on;
+
+    // The key that is being set
+    in property <string> title;
+    in property <string> does;
+    in property <bool> scripts; // the Script page is shown, not the apps
+
+    in property <[AppRow]> apps;
+    in property <int> app-count;
+    in-out property <int> marked: -1;
+    in-out property <string> wanted; // the search
+
+    in property <string> example;
+    in-out property <string> what;
+    in-out property <string> label;
+    in-out property <bool> in-terminal;
+    in property <string> plain; // the name if none is given
+    in property <bool> ready;
+
+    callback select(key: int);
+    callback remedy-clicked();
+    callback switch();
+    callback try-it();
+    callback clear();
+    callback show-apps();
+    callback show-script();
+    callback search();
+    callback choose(row: int);
+    callback script-edited();
+    callback save-script();
+    callback choose-file();
+    callback quit();
+}

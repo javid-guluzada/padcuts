@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PadCuts
+Comment=Choose apps and scripts for the numpad while NumLock is off
+Exec=padcuts
+Icon=padcuts
+Categories=Settings;
+Keywords=numpad;numlock;keypad;shortcuts;hotkeys;macro;
+StartupWMClass=padcuts

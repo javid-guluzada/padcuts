@@ -1,0 +1,150 @@
+// The small parts of the window.
+
+// The colours and the font. The program changes them if the desktop has its own.
+export global Theme {
+    in property <color> window: #131317;
+    in property <color> box: #201f23;
+    in property <color> button: #2a292e;
+    in property <color> lit: #353439; // a button under the pointer
+    in property <color> ink: #e5e1e7;
+    in property <color> dim: #c8c5d1;
+    in property <color> line: #918f9a;
+    in property <color> faint: #47464f;
+    in property <color> strong: #c2c1ff;
+    in property <color> strong-ink: #2a2a60;
+    in property <color> error: #ffb4ab;
+}
+
+export component Label inherits Text {
+    color: Theme.ink;
+    font-size: 14px;
+}
+
+export component Icon inherits Image {
+    in property <length> size: 22px;
+    in property <color> color;
+    width: root.size;
+    height: root.size;
+    colorize: root.color;
+    accessible-role: none;
+}
+
+// A rounded button. "on" marks the chosen one of several, or the main action.
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> on: false;
+    in property <bool> enabled: true;
+    out property <bool> has-focus: keyboard.has-focus;
+    callback clicked;
+    property <color> tint: !root.enabled ? Theme.dim : root.on ? Theme.strong-ink : Theme.ink;
+
+    width: content.preferred-width + (root.icon.width > 0 ? 28px : 32px);
+    height: 36px;
+    border-radius: self.height / 2;
+    background: !root.enabled ? Theme.button : root.on ? Theme.strong : mouse.has-hover ? Theme.lit : Theme.button;
+    border-width: root.has-focus ? 2px : 0px;
+    border-color: Theme.ink;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    keyboard := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return { root.clicked(); return accept; }
+            reject
+        }
+    }
+    content := HorizontalLayout {
+        width: self.preferred-width;
+        spacing: 6px;
+        if root.icon.width > 0: Icon { y: (parent.height - self.height) / 2; source: root.icon; size: 18px; color: root.tint; }
+        Label { text: root.text; color: root.tint; font-weight: 500; vertical-alignment: center; accessible-role: none; }
+    }
+    mouse := TouchArea { mouse-cursor: root.enabled ? pointer : default; clicked => { if root.enabled { root.clicked(); } } }
+}
+
+// A text field with a hint while it is empty. Key presses can be handled first with key().
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    in property <string> name; // for screen readers
+    out property <bool> has-focus: input.has-focus;
+    callback edited;
+    callback key(event: KeyEvent) -> EventResult;
+    public function edit() { input.focus(); }
+    public function clear() { input.text = ""; root.edited(); }
+
+    height: 40px;
+    border-radius: 12px;
+    background: Theme.box;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.strong : Theme.faint;
+
+    Rectangle {
+        x: 14px;
+        width: parent.width - 28px;
+        clip: true;
+        input := TextInput {
+            property <length> shift; // so that the cursor stays in sight in a long text
+            x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.shift));
+            width: max(parent.width - self.text-cursor-width, self.preferred-width);
+            height: 100%;
+            vertical-alignment: center;
+            color: Theme.ink;
+            selection-background-color: Theme.strong;
+            selection-foreground-color: Theme.strong-ink;
+            font-size: 14px;
+            accessible-role: text-input;
+            accessible-label: root.name;
+            accessible-placeholder-text: root.hint;
+            accessible-value: self.text;
+            accessible-action-set-value(value) => { self.text = value; root.edited(); }
+            edited => { root.edited(); }
+            key-pressed(event) => { root.key(event) }
+            cursor-position-changed(at) => {
+                if at.x + self.shift < 0px { self.shift = -at.x; }
+                else if at.x + self.shift > parent.width - self.text-cursor-width { self.shift = parent.width - at.x - self.text-cursor-width; }
+            }
+        }
+        if input.text == "" && input.preedit-text == "": Label { height: 100%; width: 100%; vertical-alignment: center; text: root.hint; color: Theme.dim; overflow: elide; accessible-role: none; }
+    }
+}
+
+// An on/off switch. It only reports the click; whoever uses it changes "on".
+export component Toggle inherits Rectangle {
+    in property <bool> on;
+    in property <string> name; // for screen readers
+    out property <bool> has-focus: keyboard.has-focus;
+    callback clicked;
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+    background: root.on ? Theme.strong : Theme.lit;
+    border-width: root.has-focus ? 2px : root.on ? 0px : 2px;
+    border-color: root.has-focus ? Theme.ink : Theme.line;
+    accessible-role: switch;
+    accessible-label: root.name;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        x: root.on ? 24px : 6px;
+        width: root.on ? 20px : 16px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.on ? Theme.strong-ink : Theme.dim;
+        animate x { duration: 120ms; }
+    }
+    keyboard := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return { root.clicked(); return accept; }
+            reject
+        }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

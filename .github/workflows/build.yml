@@ -1,0 +1,73 @@
+# Tests and builds the program for Linux and Windows. A tag like v1.0.0 also makes a release with the files.
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: quay.io/pypa/manylinux_2_28_x86_64 # old on purpose: what is built there also runs on older systems
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Rust and the package maker
+        run: |
+          dnf install -y fontconfig-devel
+          curl --proto '=https' -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          curl -sSfL https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz -o /tmp/nfpm.tar.gz
+          echo "494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15  /tmp/nfpm.tar.gz" | sha256sum -c
+          tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
+      - run: cargo test --locked --workspace
+      - run: cargo build --locked --workspace --release
+      - run: packaging/linux/build.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: dist/*, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable --no-self-update
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          python packaging\licenses.py x86_64-pc-windows-msvc target\LIBRARIES.txt
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.Where({ $_.name -eq "padcuts" }).version
+          iscc /Qp "/DVersion=$version" packaging\windows\installer.iss
+      - name: Install it, take a picture of the window, and remove it
+        shell: pwsh
+        run: packaging\windows\test.ps1
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-picture, path: target/picture.png }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: dist, pattern: "{linux,windows}", merge-multiple: true }
+      - name: Check that the tag is the version
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+      - run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "PadCuts ${GITHUB_REF_NAME#v}" --notes "$NOTES" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            Which file you need, and how to install it: [README](https://github.com/${{ github.repository }}#install)

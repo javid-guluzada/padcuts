@@ -1,0 +1,46 @@
+//! What is different on Windows.
+
+mod apps;
+mod keyboard;
+mod start;
+
+pub use apps::{apps, icon};
+pub use keyboard::{listen, numlock};
+pub use start::start;
+
+use crate::files::{from_env, home};
+use std::{io, path::PathBuf};
+use windows::{
+    Win32::{
+        Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS},
+        System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW},
+        UI::WindowsAndMessaging::{MB_ICONWARNING, MB_SETFOREGROUND, MessageBoxW},
+    },
+    core::{HSTRING, w},
+};
+
+/// What the empty field for a script shows.
+pub const EXAMPLE: &str = r"C:\Scripts\backup.ps1";
+
+pub fn settings_folder() -> PathBuf { from_env("APPDATA").unwrap_or_else(|| home().join("AppData/Roaming")) }
+pub fn state_folder() -> PathBuf { from_env("LOCALAPPDATA").unwrap_or_else(|| home().join("AppData/Local")) }
+
+/// Shows a message, and waits until it is closed.
+pub fn tell(title: &str, text: &str) { unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), MB_ICONWARNING | MB_SETFOREGROUND); } }
+
+/// Starts the shortcuts at login, or no longer.
+pub fn autostart(on: bool) -> io::Result<()> {
+    let (key, name) = (w!(r"Software\Microsoft\Windows\CurrentVersion\Run"), w!("PadCuts"));
+    let result = if on {
+        let line: Vec<u16> = format!("\"{}\" background\0", std::env::current_exe()?.display()).encode_utf16().collect();
+        unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ.0, Some(line.as_ptr().cast()), size_of_val(&line[..]) as u32) }
+    } else {
+        unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name) }
+    };
+    if result == ERROR_SUCCESS || !on && result == ERROR_FILE_NOT_FOUND { Ok(()) } else { Err(io::Error::from_raw_os_error(result.0 as i32)) }
+}
+
+/// Only some desktops on Linux need these.
+pub fn login_line() -> Option<(&'static str, String)> { None }
+pub fn colours() -> Option<String> { None }
+pub fn can_choose_file() -> bool { true }

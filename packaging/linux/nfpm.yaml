@@ -1,0 +1,36 @@
+# Makes the packages for Debian, Ubuntu, Fedora, openSUSE and Arch: https://nfpm.goreleaser.com
+name: padcuts
+version: ${VERSION}
+arch: amd64
+section: utils
+license: GPL-3.0-only
+maintainer: Cavid Quluzadə <javid-guluzada@users.noreply.github.com>
+homepage: https://github.com/javid-guluzada/padcuts
+description: |
+  Apps and scripts on the numpad while NumLock is off
+  Choose in a window what each numpad key opens or runs.
+contents:
+  - { dst: /usr/lib/padcuts, type: dir }
+  - { dst: /usr/share/licenses/padcuts, type: dir }
+  - { src: target/release/padcuts, dst: /usr/bin/padcuts }
+  - { src: target/release/padcuts-keys, dst: /usr/lib/padcuts/padcuts-keys } # after-install.sh gives it its rights
+  - { src: packaging/linux/70-padcuts.rules, dst: /usr/lib/udev/rules.d/70-padcuts.rules }
+  - { src: packaging/linux/padcuts.desktop, dst: /usr/share/applications/padcuts.desktop }
+  - { src: icon.svg, dst: /usr/share/icons/hicolor/scalable/apps/padcuts.svg }
+  - { src: LICENSE, dst: /usr/share/licenses/padcuts/LICENSE }
+  - { src: target/LIBRARIES.txt, dst: /usr/share/licenses/padcuts/LIBRARIES.txt }
+scripts:
+  postinstall: packaging/linux/after-install.sh
+  preremove: packaging/linux/before-remove.sh
+archlinux: # the others run the first one after an update too
+  scripts: { postupgrade: packaging/linux/after-install.sh }
+  packager: Cavid Quluzadə <javid-guluzada@users.noreply.github.com>
+# Besides what the program is linked with, it needs a font, and loads the libraries for Wayland or X11 while it runs.
+overrides:
+  deb:
+    depends: ["libc6 (>= 2.28)", libgcc-s1, libfontconfig1, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, udev]
+  rpm: # the names of the packages differ between Fedora and openSUSE, those of the libraries do not
+    # The brackets around the font are needed: without them nfpm takes the name apart at the "=", and nothing can be installed.
+    depends: ["libc.so.6(GLIBC_2.28)(64bit)", "libgcc_s.so.1()(64bit)", "libfontconfig.so.1()(64bit)", "libwayland-client.so.0()(64bit)", "libxkbcommon.so.0()(64bit)", "libxkbcommon-x11.so.0()(64bit)", "libX11.so.6()(64bit)", "libX11-xcb.so.1()(64bit)", "libXcursor.so.1()(64bit)", "libXi.so.6()(64bit)", "(font(:lang=en))", /usr/bin/udevadm]
+  archlinux:
+    depends: [gcc-libs, fontconfig, ttf-font, wayland, libxkbcommon, libxkbcommon-x11, libx11, libxcursor, libxi, systemd]

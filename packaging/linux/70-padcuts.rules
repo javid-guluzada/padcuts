@@ -1,0 +1,2 @@
+# Lets the group that may read keyboards also make one. padcuts-keys passes on the other keys through it.
+KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
