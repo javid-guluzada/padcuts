@@ -20,6 +20,9 @@ pub fn start(item: &Item) -> Result<(), String> {
     }
 }
 
+/// Opens a page in the browser.
+pub fn open_page(address: &str) -> Result<(), String> { open(address, "") }
+
 /// Opens something as a double click would.
 fn open(file: &str, words: &str) -> Result<(), String> {
     let (file, words) = (HSTRING::from(file), HSTRING::from(words));

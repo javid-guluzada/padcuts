@@ -1,4 +1,5 @@
-"""Presses keys on a pretend keyboard and looks at what the installed program does with them: test-keys.py USER, as root.
+"""Presses keys on a pretend keyboard and looks at what the installed program does with them, also after an
+update: test-keys.py USER COMMAND, as root. The command installs the program again.
 It is for GitHub's machines. On your own PC it would take your keyboards and your screen, and replace your shortcuts."""
 import os, pathlib, re, subprocess, sys, time
 from evdev import InputDevice, UInput, ecodes as e, list_devices
@@ -85,5 +86,19 @@ time.sleep(.3)
 tap("KP7")
 time.sleep(1)
 check("with NumLock on, 7 types", (runs() - before, typed()) == (1, ["KEY_KP7"]))
+desktop.set_led(e.LED_NUML, 0)
+
+def program():
+    """Which file listens to the numpad."""
+    found = subprocess.run(["pgrep", "-f", "^[^ ]*padcuts background"], capture_output=True, text=True).stdout.split()
+    return found and os.stat(f"/proc/{found[0]}/exe").st_ino
+
+old = program()
+subprocess.run(sys.argv[2], shell=True, check=True)
+check("after an update, the new version goes on", old and wait(lambda: program() not in (old, [])))
+check("it finds the keyboard again", desktop := wait(copy))
+time.sleep(2)
+before = runs()
+check("7 still runs its command", wait(lambda: tap("KP7") or runs() > before))
 (settings / "off").touch()
 check("turned off, it gives the keyboard back", wait(lambda: not copy()))

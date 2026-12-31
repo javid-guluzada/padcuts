@@ -5,7 +5,20 @@ $app = "$env:LOCALAPPDATA\Programs\PadCuts\padcuts.exe"
 $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 function Check($what, $ok) { if ($ok) { "ok    $what" } else { throw "WRONG $what" } }
 function Wait($what, $ready) { for ($i = 0; $i -lt 100 -and !(& $ready); $i++) { Start-Sleep -Milliseconds 200 }; Check $what (& $ready) }
-function Installer($file) { (Start-Process $file -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -PassThru).WaitForExit() } # -Wait would also wait for the program it starts
+function Installer($file) { # -Wait would also wait for the program it starts
+    $run = Start-Process $file -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -PassThru
+    $null = $run.Handle # without this, the code is not known later
+    $run.WaitForExit()
+    if ($run.ExitCode) { throw "WRONG $file ended with code $($run.ExitCode)" }
+}
+function IsNew { (Get-FileHash $app).Hash -eq (Get-FileHash target\release\padcuts.exe).Hash }
+function InstalledVersion { (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0D7C52-3B0B-4C1B-9B0E-5C6B3A5B1F47}_is1" -ErrorAction Ignore).DisplayVersion }
+function Remove {
+    Installer "$env:LOCALAPPDATA\Programs\PadCuts\unins000.exe"
+    for ($i = 0; $i -lt 60 -and (Test-Path $app); $i++) { Start-Sleep -Milliseconds 500 } # the last part of it runs in another process
+    Start-Sleep 2
+    Check "it is removed" (!(Test-Path $app) -and !(Get-Process padcuts -ErrorAction Ignore))
+}
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -39,7 +52,7 @@ function Picture($name) {
 trap { Picture "failed"; break }
 
 Installer (Get-Item dist\*-setup.exe).FullName
-Check "it is installed" (Test-Path $app)
+Check "it is installed" (IsNew)
 Check "it is in the start menu" (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\PadCuts.lnk")
 New-Item -ItemType Directory -Force "$env:APPDATA\padcuts" | Out-Null
 $keys = "$env:APPDATA\padcuts\keys.tsv"
@@ -53,6 +66,8 @@ $box, $free = (New-Object User+Box), [System.Windows.Forms.Screen]::PrimaryScree
 "      the window: $($box.Left), $($box.Top) to $($box.Right), $($box.Bottom), the screen: $free"
 Check "all of it is on the screen" ($box.Left -ge $free.Left -and $box.Top -ge $free.Top -and $box.Right -le $free.Right -and $box.Bottom -le $free.Bottom)
 Check "it listens" (@(Get-Process padcuts).Count -eq 2)
+$newest = "$env:LOCALAPPDATA\padcuts\newest"
+Wait "it asked GitHub for the newest version" { (Test-Path $newest) -and (Get-Content $newest) -match "^\w{64}  padcuts-.*-setup.exe$" }
 Check "it starts with Windows" ((Get-ItemProperty $run)."PadCuts" -eq "`"$app`" background")
 [User]::Click($window.MainWindowHandle, 64, 328) # the key 4
 Start-Sleep 4
@@ -73,12 +88,48 @@ Wait "2 opens a terminal" { Get-CimInstance Win32_Process -Filter "Name = 'cmd.e
 Start-Sleep 1
 Picture "opened"
 
-Installer (Get-Item dist\*-setup.exe).FullName # an update, while it runs
+# The window offers a version that is newer, and installs it
+$releases = "$PWD\target\releases"
+New-Item -ItemType Directory -Force "$releases\latest\download" | Out-Null
+iscc /Qp /DVersion=9.9.9 "/O$releases\download\v9.9.9" packaging\windows\installer.iss
+$hash = (Get-FileHash "$releases\download\v9.9.9\padcuts-9.9.9-setup.exe").Hash.ToLower()
+"$hash  padcuts-9.9.9-setup.exe`n" | Set-Content "$releases\latest\download\SHA256SUMS" -NoNewline
+$server = Start-Process python -ArgumentList "-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", "`"$releases`"" -PassThru -WindowStyle Hidden
+Get-Process notepad -ErrorAction Ignore | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" | Where-Object CommandLine -match "echo padcuts-test" | ForEach-Object { Stop-Process $_.ProcessId -Force }
 Start-Sleep 2
-Check "it listens again after an update" (@(Get-Process padcuts).Count -eq 1)
-Installer "$env:LOCALAPPDATA\Programs\PadCuts\unins000.exe"
-for ($i = 0; $i -lt 60 -and (Test-Path $app); $i++) { Start-Sleep -Milliseconds 500 } # the last part of it runs in another process
-Start-Sleep 2
-Check "it is removed" (!(Test-Path $app) -and !(Get-Process padcuts -ErrorAction Ignore))
+Remove-Item $newest
+$env:PADCUTS_RELEASES = "http://127.0.0.1:8123"
+$window = Start-Process $app -PassThru
+$env:PADCUTS_RELEASES = ""
+Wait "it asked for the newest version" { (Test-Path $newest) -and (Get-Content $newest) -match "9\.9\.9" }
+Start-Sleep 3
+Picture "update"
+$old = (Get-Process padcuts).Id
+$window.Refresh()
+[User]::Click($window.MainWindowHandle, 735, 38) # Update
+Wait "the window installs version 9.9.9" { (InstalledVersion) -eq "9.9.9" }
+Wait "the window is back" { Get-Process padcuts -ErrorAction Ignore | Where-Object { $_.Id -notin $old -and $_.MainWindowHandle -ne 0 } }
+Start-Sleep 3
+Picture "updated"
+Check "it listens again" (@(Get-Process padcuts).Count -eq 2 -and !(Get-Process padcuts | Where-Object Id -in $old))
+Stop-Process $server
+Remove
 Check "it no longer starts with Windows" (!(Get-ItemProperty $run)."PadCuts")
 Check "the shortcuts are kept" (Test-Path $keys)
+
+# From the version that people have to this one, by hand, while the window is open
+$github = "https://github.com/javid-guluzada/padcuts/releases/latest/download"
+Invoke-WebRequest "$github/SHA256SUMS" -OutFile target\before.txt
+$before = (Select-String "padcuts-(.*)-setup.exe" target\before.txt).Matches[0]
+Invoke-WebRequest "$github/$($before.Value)" -OutFile "target\$($before.Value)"
+Installer "$PWD\target\$($before.Value)"
+Check "version $($before.Groups[1].Value) is installed" ((InstalledVersion) -eq $before.Groups[1].Value)
+Start-Process $app
+Wait "its window is open and it listens" { @(Get-Process padcuts -ErrorAction Ignore).Count -eq 2 }
+Start-Sleep 3
+Installer (Get-Item dist\*-setup.exe).FullName
+Start-Sleep 2
+Check "it is this version now" (IsNew)
+Check "it listens again after the update" (@(Get-Process padcuts).Count -eq 1)
+Remove

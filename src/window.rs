@@ -1,6 +1,6 @@
 //! The window. How it looks is in the folder ui; this part decides what it says and does what is clicked.
 
-use crate::{apps::{App, search}, files, keys::{self, Item, Keys, Kind, PAD}, swipe::Swipe, system};
+use crate::{apps::{App, search}, files, keys::{self, Item, Keys, Kind, PAD}, swipe::Swipe, system, update::{self, Version}};
 use slint::{
     CloseRequestResponse, ComponentHandle, Image, LogicalPosition, Model, ModelNotify, ModelRc, ModelTracker, PhysicalSize, Timer, TimerMode, VecModel, platform::{WindowEvent as SlintEvent, WindowEventDispatchResult},
     winit_030::{EventResult, WinitWindowAccessor, winit::{self, event::{ElementState, MouseScrollDelta, TouchPhase, WindowEvent}, keyboard::{KeyCode, PhysicalKey}}},
@@ -25,6 +25,10 @@ struct State {
     line: Option<(&'static str, String)>, // for the config of a desktop that starts nothing by itself
     waits: u32,                          // how long the background program is not there, in seconds
     colours: Option<String>,
+    newer: Option<Version>, // that can be downloaded
+    getting: bool,          // it is being downloaded
+    failed: bool,           // that did not work, so it has to be done by hand
+    updated: bool,          // another version is installed since this window was opened
 }
 
 struct Page {
@@ -87,6 +91,18 @@ impl State {
     }
 }
 
+impl State {
+    /// What there is to say about versions, and what can be done about it.
+    fn version(&self) -> (String, &'static str) {
+        match &self.newer {
+            _ if self.updated => ("PadCuts was updated".into(), "Reopen"),
+            Some(new) if self.getting => (format!("Getting version {}", new.name), ""),
+            Some(new) => (format!("Version {} is out", new.name), if system::can_install() && !self.failed { "Update" } else { "Download" }),
+            None => Default::default(),
+        }
+    }
+}
+
 fn title(index: usize) -> String { if PAD[index].name == "enter" { "Enter key".into() } else { format!("Key {}", PAD[index].legend) } }
 
 /// The name of a script if none is given: the file's, or the command without its folder.
@@ -122,6 +138,9 @@ impl Page {
         host.set_status(status.into());
         host.set_status_is_bad(bad);
         host.set_remedy(remedy.into());
+        let (version, update) = state.version();
+        host.set_version(version.into());
+        host.set_update(update.into());
         host.set_on(state.on);
         host.set_numlock_on(state.numlock == Some(true));
         host.set_current(state.current.map_or(-1, |c| c as i32));
@@ -252,6 +271,43 @@ impl Page {
         self.look();
     }
 
+    fn look_for_updates(self: &Rc<Self>) {
+        let on = files::looks_for_updates();
+        self.ui.global::<Host>().set_looks_for_updates(on);
+        if !on { self.state.borrow_mut().newer = None; self.draw(); return; }
+        let weak = Shared(Rc::downgrade(self));
+        std::thread::spawn(move || {
+            let newer = update::newer();
+            let _ = slint::invoke_from_event_loop(move || {
+                let weak = weak;
+                let Some(page) = weak.0.upgrade() else { return };
+                if files::looks_for_updates() { page.state.borrow_mut().newer = newer; page.draw(); }
+            });
+        });
+    }
+    fn update(self: &Rc<Self>) {
+        let (updated, by_hand) = { let state = self.state.borrow(); (state.updated, state.failed || !system::can_install()) };
+        if updated { return start(&[]); } // then this window closes
+        if by_hand {
+            if system::open_page(&update::page()).is_err() { self.say(format!("Open {} in your browser.", update::page()), None, false); }
+            return;
+        }
+        let Some(new) = self.state.borrow().newer.clone() else { return };
+        self.state.borrow_mut().getting = true;
+        self.draw();
+        let weak = Shared(Rc::downgrade(self));
+        std::thread::spawn(move || {
+            let result = update::installer(&new).and_then(|file| system::install(&file));
+            let _ = slint::invoke_from_event_loop(move || {
+                let weak = weak;
+                let Some(page) = weak.0.upgrade() else { return };
+                let Err(why) = result else { let _ = slint::quit_event_loop(); return };
+                { let mut state = page.state.borrow_mut(); (state.getting, state.failed) = (false, true); }
+                page.say(format!("The update did not work: {why}"), None, true);
+            });
+        });
+    }
+
     fn remedy(self: &Rc<Self>) {
         let before = self.state.borrow_mut().notice.take().map(|n| n.before);
         match before {
@@ -278,7 +334,7 @@ impl Page {
                 state.keys = new;
                 if state.notice.as_ref().is_some_and(|n| !n.bad) { state.notice = None; }
             }
-            (state.on, state.numlock) = (on, system::numlock());
+            (state.on, state.numlock, state.updated) = (on, system::numlock(), system::updated());
             match status {
                 Some(status) => {
                     state.line = if status.by_window && files::may_show_line() { system::login_line() } else { None };
@@ -396,8 +452,7 @@ fn on_numpad(code: KeyCode) -> Option<usize> {
 }
 
 fn start(words: &[&str]) {
-    let Ok(own) = std::env::current_exe() else { return };
-    if let Ok(mut child) = Command::new(own).args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() { std::thread::spawn(move || child.wait()); }
+    if let Ok(mut child) = Command::new(files::own()).args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() { std::thread::spawn(move || child.wait()); }
 }
 /// Starts to listen, now and whenever someone logs in.
 fn start_background() { let _ = system::autostart(true); start(&["background", "window"]); }
@@ -440,9 +495,16 @@ pub fn open() -> Result<(), slint::PlatformError> {
         on_script_edited => |p: &Rc<Page>| p.script_edited();
         on_save_script => |p: &Rc<Page>| p.save_script();
         on_choose_file => |p: &Rc<Page>| p.choose_file();
+        on_update_clicked => |p: &Rc<Page>| p.update();
+        on_switch_updates => |p: &Rc<Page>| {
+            if let Err(error) = files::look_for_updates(!files::looks_for_updates()) { p.say(format!("This did not work: {error}"), None, true); }
+            p.look_for_updates();
+        };
         on_quit => |_: &Rc<Page>| { let _ = slint::quit_event_loop(); };
     }
+    host.set_own_version(env!("CARGO_PKG_VERSION").into());
     page.look();
+    page.look_for_updates();
 
     let weak = Rc::downgrade(&page);
     page.ui.window().on_winit_window_event(move |_, event| weak.upgrade().map_or(EventResult::Propagate, |page| page.event(event)));

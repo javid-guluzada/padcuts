@@ -1,11 +1,18 @@
-//! The program's own files. In the settings folder: keys.tsv, and "off" while the shortcuts are turned off. In the state
-//! folder, for as long as the PC is on: who is running, and why the shortcuts do not work.
+//! The program's own files. In the settings folder: keys.tsv, "off" while the shortcuts are turned off, and "no-updates"
+//! while the window does not look for updates. In the state folder, for as long as the PC is on: who is running, and why
+//! the shortcuts do not work.
 
 use crate::system;
 use notify::{RecursiveMode, Watcher};
-use std::{fs::{self, File, TryLockError}, io::{self, Write}, path::{Path, PathBuf}};
+use std::{fs::{self, File, TryLockError}, io::{self, Write}, path::{Path, PathBuf}, sync::LazyLock};
 
 pub fn home() -> PathBuf { std::env::home_dir().unwrap_or_default() }
+
+/// This program. Asked for once, because on Linux the answer changes when an update replaces it.
+pub fn own() -> &'static Path {
+    static OWN: LazyLock<PathBuf> = LazyLock::new(|| std::env::current_exe().unwrap_or_default());
+    &OWN
+}
 
 /// A folder from the environment, if that has it.
 pub fn from_env(name: &str) -> Option<PathBuf> { std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute()) }
@@ -29,16 +36,25 @@ pub fn save(path: &Path, text: &str) -> io::Result<()> {
 
 /// Whether the shortcuts are turned on. They are, until someone turns them off.
 pub fn is_on() -> bool { !settings().join("off").exists() }
-pub fn turn(on: bool) -> io::Result<()> {
-    if on { fs::remove_file(settings().join("off")).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) }
-    else { save(&settings().join("off"), "The shortcuts are turned off in the PadCuts window.\n") }
+pub fn turn(on: bool) -> io::Result<()> { switch("off", on, "The shortcuts are turned off in the PadCuts window.\n") }
+
+/// Something is off while its file is there.
+fn switch(name: &str, on: bool, text: &str) -> io::Result<()> {
+    if on { fs::remove_file(settings().join(name)).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) }
+    else { save(&settings().join(name), text) }
 }
+
+/// Whether the window looks for updates. It does, until someone turns that off.
+pub fn looks_for_updates() -> bool { !settings().join("no-updates").exists() }
+pub fn look_for_updates(on: bool) -> io::Result<()> { switch("no-updates", on, "The window does not look for updates.\n") }
 
 /// Says when something in the settings folder changes, for as long as the result is kept.
 pub fn watch(changed: impl Fn() + Send + 'static) -> notify::Result<impl Watcher> {
     fs::create_dir_all(settings())?;
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| if event.is_ok_and(|e| !e.kind.is_access()) { changed(); })?;
     watcher.watch(&settings(), RecursiveMode::NonRecursive)?;
+    #[cfg(target_os = "linux")]
+    let _ = watcher.watch(own(), RecursiveMode::NonRecursive); // changes with an update
     // The file itself may be somewhere else, among someone's dotfiles.
     if let Some(folder) = fs::canonicalize(crate::keys::path()).ok().as_deref().and_then(Path::parent) { let _ = watcher.watch(folder, RecursiveMode::NonRecursive); }
     Ok(watcher)

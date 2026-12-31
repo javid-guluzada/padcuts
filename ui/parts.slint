@@ -148,3 +148,23 @@ export component Toggle inherits Rectangle {
     }
     TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
+
+// An on/off switch with its name and an explanation.
+export component Setting inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> about;
+    in property <bool> on;
+    callback clicked;
+    height: 48px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        Label { text: root.name; }
+        Label { text: root.about; color: Theme.dim; font-size: 13px; }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 0;
+        Toggle { name: root.name; on: root.on; clicked => { root.clicked(); } }
+    }
+}

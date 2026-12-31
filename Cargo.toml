@@ -1,6 +1,6 @@
 [package]
 name = "padcuts"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.95"
 description = "Apps and scripts on the numpad while NumLock is off"
@@ -14,6 +14,10 @@ default-members = ["."] # the catcher is only for Linux
 [dependencies]
 notify = "9"
 rfd = "0.18"
+# To look for updates. ring because the usual choice needs more tools to build.
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
 [dependencies.slint]
 version = "=1.19.1"

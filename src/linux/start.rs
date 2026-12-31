@@ -27,6 +27,9 @@ fn app(id: &str) -> Result<(), String> {
     run(&words, false)
 }
 
+/// Opens a page in the browser.
+pub fn open_page(address: &str) -> Result<(), String> { run(&["xdg-open".into(), address.into()], false) }
+
 /// The command for a script file or a command line.
 fn script(value: &str) -> Vec<OsString> {
     use std::os::unix::fs::PermissionsExt;

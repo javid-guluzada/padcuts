@@ -20,6 +20,12 @@ export global Host {
     in property <string> remedy;
     in property <bool> on;
 
+    // Versions
+    in property <string> own-version;
+    in property <bool> looks-for-updates;
+    in property <string> version; // what there is to say, if there is something
+    in property <string> update; // what can be done about it
+
     // The key that is being set
     in property <string> title;
     in property <string> does;
@@ -40,6 +46,8 @@ export global Host {
     callback select(key: int);
     callback remedy-clicked();
     callback switch();
+    callback update-clicked();
+    callback switch-updates();
     callback try-it();
     callback clear();
     callback show-apps();

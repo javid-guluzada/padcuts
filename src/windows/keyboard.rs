@@ -26,7 +26,6 @@ thread_local! { static HELD: RefCell<Held> = RefCell::default(); }
 
 /// Returns when the shortcuts are turned off. `report` gets what is wrong.
 pub fn listen(report: impl Fn(&str)) -> io::Result<()> {
-    let own = std::env::current_exe()?;
     let (send, events) = channel();
     let to_us = send.clone();
     let _watcher = files::watch(move || { let _ = to_us.send(Event::Files); }).map_err(io::Error::other)?;
@@ -36,7 +35,7 @@ pub fn listen(report: impl Fn(&str)) -> io::Result<()> {
         WANTED.store(keys::load().0.iter().enumerate().map(|(index, item)| (item.is_some() as u32) << index).sum(), Relaxed);
         match events.recv() {
             Ok(Event::Files) => thread::sleep(Duration::from_millis(30)), // one change can be reported several times
-            Ok(Event::Pressed(index)) => { let _ = Command::new(&own).args(["run", PAD[index].name]).spawn(); }
+            Ok(Event::Pressed(index)) => { let _ = Command::new(files::own()).args(["run", PAD[index].name]).spawn(); }
             Ok(Event::Broken(why)) => report(&format!("Your shortcuts are off: {why}")),
             Err(_) => break,
         }

@@ -9,6 +9,7 @@ mod apps;
 mod files;
 mod keys;
 mod swipe;
+mod update;
 #[cfg(target_os = "linux")]
 #[path = "linux/mod.rs"]
 mod system;

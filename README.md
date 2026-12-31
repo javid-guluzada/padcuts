@@ -34,6 +34,17 @@ Then you can close the window. The shortcuts go on working, also after a restart
 
 Hyprland, Sway, i3 and niri start nothing by themselves when you log in. If yours needs a line in its config for that, the window shows it with a button that copies it. In other small desktops like these, such as labwc or bspwm, add the command `padcuts background` to what is started at login.
 
+## Updates
+
+When you open the window, it looks for a new version, at most once a day. If there is one, it says so at the top right:
+
+- **On Windows**, click **Update**. PadCuts downloads the installer, runs it and opens again.
+- **On Linux**, click **Download** and install the new file like the first one. Your shortcuts go on with the new version a few seconds later.
+
+For this, PadCuts downloads a small list of files from this project's releases on GitHub. It sends nothing about you, your keys or your PC, but GitHub sees your IP address, as every website does. This is the only time that PadCuts goes online. To turn it off, use the switch **Look for updates** in the window, which is there until you click a key.
+
+Version 1.0.0 does not look for updates yet. Download the new version from the [latest release](https://github.com/javid-guluzada/padcuts/releases/latest) and install it over the old one.
+
 ## Good to know
 
 - Keys you do not set keep their usual job. A key you set loses its second job while NumLock is off: if 8 opens an app, it is not the up arrow.
@@ -58,7 +69,7 @@ Your choices are kept, in case you install it again. If you do not want them, de
 
 ## How it reads the keyboard on Linux
 
-Linux desktops do not tell an app about keys that are pressed in other apps. So one small program, `padcuts-keys`, is installed with the right to read keyboards (the group `input`). It takes only the keys that you set, passes on all others, and tells nobody about them. The rest of PadCuts has no special rights. Its code is in the folder [catcher](catcher).
+Linux desktops do not tell an app about keys that are pressed in other apps. So one small program, `padcuts-keys`, is installed with the right to read keyboards (the group `input`). It takes only the keys that you set, passes on all others, and tells nobody about them. It never goes online. The rest of PadCuts has no special rights. Its code is in the folder [catcher](catcher).
 
 ## Build it yourself
 

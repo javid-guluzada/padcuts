@@ -25,7 +25,8 @@ Compression=lzma2/max
 SolidCompression=yes
 
 [Files]
-Source: "target\release\padcuts.exe"; DestDir: "{app}"
+; Also if it has the same version as the one that is there
+Source: "target\release\padcuts.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; DestName: "License.txt"
 Source: "target\LIBRARIES.txt"; DestDir: "{app}"; DestName: "LIBRARIES.txt"
 
@@ -34,11 +35,12 @@ Name: "{autoprograms}\PadCuts"; Filename: "{app}\padcuts.exe"
 
 [Run]
 Filename: "{app}\padcuts.exe"; Parameters: "background"; Flags: nowait; Check: DidRun
+Filename: "{app}\padcuts.exe"; Flags: nowait; Check: IsFromWindow
 Filename: "{app}\padcuts.exe"; Description: "Open PadCuts"; Flags: nowait postinstall skipifsilent
 
 [Code]
 var
-  Stopped: Boolean;
+  Stopped, Installed: Boolean;
 
 // Windows cannot replace or remove a program while it runs.
 procedure Stop;
@@ -52,6 +54,25 @@ end;
 function DidRun: Boolean;
 begin
   Result := Stopped;
+end;
+
+// The window started this to update itself, so it comes back.
+function IsFromWindow: Boolean;
+begin
+  Result := ExpandConstant('{param:window|no}') = 'yes';
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssPostInstall then Installed := True;
+end;
+
+// If this did not work, the version that was there goes on.
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if Stopped and not Installed then Exec(ExpandConstant('{app}\padcuts.exe'), 'background', '', SW_SHOW, ewNoWait, Code);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

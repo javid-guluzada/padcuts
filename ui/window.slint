@@ -1,6 +1,6 @@
 // The PadCuts window: choose what each numpad key does while NumLock is off.
 import { ListView } from "std-widgets.slint";
-import { Theme, Label, Icon, Pill, Field, Toggle } from "parts.slint";
+import { Theme, Label, Icon, Pill, Field, Setting, Toggle } from "parts.slint";
 import { Host, PadKey, AppRow, Symbol } from "host.slint";
 export { Theme, Host, PadKey, AppRow, Symbol }
 
@@ -119,19 +119,11 @@ component Script inherits VerticalLayout {
     Label { text: "Name on the key"; color: Theme.dim; }
     label := Field { name: "Name on the key"; hint: Host.plain == "" ? "Backup" : Host.plain; text <=> Host.label; edited => { Host.script-edited(); } key(event) => { root.typed(event) } }
     Rectangle { height: 4px; }
-    HorizontalLayout {
-        height: 48px;
-        VerticalLayout {
-            alignment: center;
-            spacing: 2px;
-            Label { text: "Show in a terminal"; }
-            Label { text: "To read what it prints or answer its questions"; color: Theme.dim; font-size: 13px; }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            Toggle { name: "Show in a terminal"; on: Host.in-terminal; clicked => { Host.in-terminal = !Host.in-terminal; Host.script-edited(); } }
-        }
+    Setting {
+        name: "Show in a terminal";
+        about: "To read what it prints or answer its questions";
+        on: Host.in-terminal;
+        clicked => { Host.in-terminal = !Host.in-terminal; Host.script-edited(); }
     }
     Rectangle { height: 4px; }
     HorizontalLayout { alignment: start; Pill { text: "Save script"; on: true; enabled: Host.ready; clicked => { Host.save-script(); } } }
@@ -174,12 +166,15 @@ export component MainWindow inherits Window {
         heading := Label { x: 24px; y: 24px; text: "PadCuts"; font-size: 24px; font-weight: 500; accessible-role: none; }
         HorizontalLayout {
             x: parent.width - self.width - 24px;
-            y: 24px;
+            y: 20px;
             width: self.preferred-width;
-            height: 28px;
+            height: 36px;
             spacing: 12px;
+            if Host.version != "": Label { text: Host.version; vertical-alignment: center; }
+            if Host.update != "": Pill { text: Host.update; on: true; clicked => { Host.update-clicked(); } }
+            if Host.version != "": Rectangle { width: 4px; }
             Label { text: Host.on ? "On" : "Off"; color: Theme.dim; vertical-alignment: center; accessible-role: none; }
-            Toggle { name: "Shortcuts"; on: Host.on; clicked => { Host.switch(); } }
+            VerticalLayout { alignment: center; Toggle { name: "Shortcuts"; on: Host.on; clicked => { Host.switch(); } } }
         }
         status := Label {
             x: 24px;
@@ -223,13 +218,21 @@ export component MainWindow inherits Window {
             clicked => { Host.select(index); }
         }
 
-        if Host.current < 0: Label {
+        if Host.current < 0: Rectangle {
             x: 400px;
             y: 112px;
             width: max(0px, parent.width - 424px);
-            text: Host.does;
-            color: Theme.dim;
-            wrap: word-wrap;
+            height: max(0px, parent.height - 136px);
+            Label { x: 0px; y: 0px; width: 100%; text: Host.does; color: Theme.dim; wrap: word-wrap; }
+            Setting {
+                x: 0px;
+                y: parent.height - self.height;
+                width: 100%;
+                name: "Look for updates";
+                about: "This is version " + Host.own-version + ". Asks GitHub at most once a day.";
+                on: Host.looks-for-updates;
+                clicked => { Host.switch-updates(); }
+            }
         }
         Rectangle {
             property <bool> taken: Host.current >= 0 && Host.pad[Host.current].taken;

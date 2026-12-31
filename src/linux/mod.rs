@@ -10,16 +10,29 @@ pub use background::listen;
 pub use desktop::{autostart, can_choose_file, colours, login_line, numlock, tell};
 pub use entries::apps;
 pub use icons::icon;
-pub use start::start;
+pub use start::{open_page, start};
 
-use crate::files::{from_env, home};
-use std::path::PathBuf;
+use crate::files::{from_env, home, own};
+use std::{os::unix::fs::MetadataExt, path::{Path, PathBuf}, sync::OnceLock};
 
 /// What the empty field for a script shows.
 pub const EXAMPLE: &str = "~/scripts/backup.sh";
 
 pub fn settings_folder() -> PathBuf { from_env("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")) }
 pub fn state_folder() -> PathBuf { from_env("XDG_RUNTIME_DIR").or_else(|| from_env("XDG_CACHE_HOME")).unwrap_or_else(|| home().join(".cache")) }
+
+pub fn cache_folder() -> PathBuf { from_env("XDG_CACHE_HOME").unwrap_or_else(|| home().join(".cache")) }
+
+/// Packages are installed with the tools of the system, not from the window.
+pub fn can_install() -> bool { false }
+pub fn install(_file: &Path) -> Result<(), String> { Err("this system installs packages".into()) }
+
+/// Whether another program is in the place of this one since the first time that this was asked.
+pub fn updated() -> bool {
+    static FIRST: OnceLock<Option<(u64, u64)>> = OnceLock::new();
+    let now = own().metadata().ok().map(|m| (m.dev(), m.ino()));
+    now != *FIRST.get_or_init(|| now)
+}
 
 /// Where to put the window. The desktops here choose that well by themselves.
 pub fn middle(_width: i32, _height: i32) -> Option<(i32, i32)> { None }

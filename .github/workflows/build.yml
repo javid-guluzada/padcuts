@@ -85,13 +85,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ./dist/padcuts_*.deb python3-evdev
-          sudo /usr/bin/python3 packaging/linux/test-keys.py "$USER"
+          sudo /usr/bin/python3 packaging/linux/test-keys.py "$USER" "apt-get install -y --reinstall ./dist/padcuts_*.deb"
           sudo apt-get remove -y padcuts
       - name: The same with the files for other systems
         run: |
           tar -xzf dist/padcuts-*.tar.gz -C "$RUNNER_TEMP"
           "$RUNNER_TEMP"/padcuts-*/install.sh
-          sudo /usr/bin/python3 packaging/linux/test-keys.py "$USER"
+          sudo /usr/bin/python3 packaging/linux/test-keys.py "$USER" "$RUNNER_TEMP/padcuts-*/install.sh"
           "$RUNNER_TEMP"/padcuts-*/install.sh remove
           test -z "$(sudo find /etc /usr -name '*padcuts*')"
       - run: rustup update stable --no-self-update

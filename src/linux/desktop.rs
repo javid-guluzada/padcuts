@@ -78,7 +78,7 @@ pub fn autostart(on: bool) -> std::io::Result<()> {
 }
 /// This program, as short as possible.
 fn own_command() -> String {
-    let own = std::env::current_exe().unwrap_or_default();
+    let own = files::own();
     if program("padcuts").and_then(|p| p.canonicalize().ok()) == own.canonicalize().ok() { "padcuts".into() } else { own.to_string_lossy().into_owned() }
 }
 
