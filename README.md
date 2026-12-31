@@ -93,8 +93,6 @@ GitHub does the same for each release. It also installs the program on Windows, 
 
 ## License
 
-Copyright (c) 2026 Cavid Quluzadə
-
 PadCuts is free software under the [GNU General Public License 3.0](LICENSE) (`GPL-3.0-only`). You may use, change and share it. If you share a changed version, you have to share its code too, under the same license.
 
 The libraries in it have their own licenses. They come with the program, in the file `LIBRARIES.txt`.
